@@ -9,6 +9,7 @@ test-results/
 playwright-report/
 *.log
 Material/vocabulary.pdf
+/Genki Third Edition.pdf
 
 functions/lib/
 # Local experiments, captures, and generated review reports
