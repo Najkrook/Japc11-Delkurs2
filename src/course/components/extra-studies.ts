@@ -1,4 +1,5 @@
 import { html } from 'lit-html';
+import { registerBodyGame } from '../body-game/body-game.ts';
 import type { CourseHostContext, CourseTemplate } from '../types.ts';
 import {
   TAE_KIM_ARCS,
@@ -14,7 +15,7 @@ import {
 } from '../data/taeKimData.ts';
 import { taeKimSrs, type TaeKimReviewRating } from '../tae-kim-srs.ts';
 
-type ExtraStudiesViewMode = 'arcs' | 'study' | 'finished';
+type ExtraStudiesViewMode = 'arcs' | 'study' | 'finished' | 'body-game';
 
 interface StudySession {
   title: string;
@@ -245,6 +246,27 @@ export function renderExtraStudiesModule(
   host: CourseHostContext,
   onBackToHub: () => void,
 ): CourseTemplate {
+  if (viewMode === 'body-game') {
+    registerBodyGame();
+    return html`
+      <section class="course-module-section" aria-label="Minispel">
+        <div class="course-module-topbar">
+          <button
+            type="button"
+            class="course-back-btn"
+            @click=${() => {
+              viewMode = 'arcs';
+              host.render();
+            }}
+          >
+            ← Tillbaka till Extra studier
+          </button>
+        </div>
+        <japc-body-game></japc-body-game>
+      </section>
+    `;
+  }
+
   if (viewMode === 'study' && activeSession) {
     return renderStudyScreen(host);
   }
@@ -319,6 +341,19 @@ function renderArcsOverview(host: CourseHostContext, onBackToHub: () => void): C
           grammatiska ordning. Hoppa in och ut när du vill – din position sparas automatiskt på
           varje kort, och kort du har svårt för samlas i en egen övningshög för varje Arc.
         </p>
+
+        <div class="taekim-quick-actions">
+          <button
+            type="button"
+            class="course-btn-primary"
+            @click=${() => {
+              viewMode = 'body-game';
+              host.render();
+            }}
+          >
+            Spela Kroppskollen · 18 japanska kroppsdelar →
+          </button>
+        </div>
 
         <!-- Overall SRS Stats Strip -->
         <div class="course-stats-bar taekim-stats-bar">
