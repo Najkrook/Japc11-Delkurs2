@@ -1,10 +1,12 @@
-type Panel = 'face' | 'mouth' | 'hand' | 'front' | 'back';
+import type { BodyFigure } from './body-figure.ts';
+
+export type BodyPanel = 'face' | 'mouth' | 'hand' | 'front' | 'back';
 type Part = {
   id: string;
   kana: string;
   kanji?: string;
   sv: string;
-  panel: Panel;
+  panel: BodyPanel;
   spots: readonly (readonly [number, number])[];
 };
 
@@ -79,7 +81,7 @@ export const BODY_PARTS: readonly Part[] = [
   { id: 'bottom', kana: 'おしり', kanji: 'お尻', sv: 'rumpa', panel: 'back', spots: [[160, 229]] },
 ];
 
-const panelNames: Record<Panel, string> = {
+const panelNames: Record<BodyPanel, string> = {
   face: 'Ansikte · närbild',
   mouth: 'NÄRBILD',
   hand: 'NÄRBILD',
@@ -98,7 +100,7 @@ const back = `${bodyOutline}
   <path class="line" d="M125 138q6 9 13 10m44 0q7-1 13-10m-35-9v63"/>
   <path class="shorts" d="M118 212q42 10 84 0l6 44-30 4-18-22-18 22-30-4Z"/>
   <path class="line" d="M160 225v13"/>`;
-const illustrations: Record<Panel, string> = {
+const illustrations: Record<BodyPanel, string> = {
   front,
   back,
   face: `<path class="shorts" d="M71 314q7-49 61-55h56q54 6 61 55Z"/>
@@ -140,6 +142,14 @@ button:disabled{opacity:.55;cursor:default}
 .art{width:100%;max-width:360px;aspect-ratio:1;position:relative;margin:0 auto;border-radius:22px;overflow:hidden;background:radial-gradient(circle at 50% 59%,#fff5dd 0 28%,#f2dfb6 68%,#eed6a9 100%);box-shadow:inset 0 0 0 1px #e1cc9f}
 .art small{position:absolute;z-index:1;top:8px;left:12px;padding:2px 6px;color:#383a46;background:#fffaed;border-radius:6px;pointer-events:none;font-size:.7rem;font-weight:700}
 svg{width:100%;height:100%;display:block}
+.body-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.body-canvas:active{cursor:grabbing}
+[data-figure="3d"]>svg{display:none}
+.dot[hidden]{display:none}
+.figure-controls{position:absolute;inset:auto 0 0;z-index:300;display:none;align-items:center;justify-content:space-between;pointer-events:none;padding:0 6px 5px}
+[data-figure="3d"] .figure-controls{display:flex}
+.figure-controls span{font-size:.68rem;color:#414657;background:#fff9eca8;border-radius:4px;padding:1px 5px}
+.figure-controls button{pointer-events:auto;font-size:.73rem;padding:4px 8px;min-height:44px;background:#fffaf0ea}
 .skin,.hair,.shorts,.line{stroke:#3b3744;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.skin{fill:#e9a783}.hair{fill:#323347}.shorts{fill:#6c9594}.line{fill:none}
 .dot{position:absolute;transform:translate(-50%,-50%);width:46px;height:46px;min-height:46px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:transparent}
 .dot:hover:not(:disabled){background:#ffffff59}
@@ -181,8 +191,52 @@ export function registerBodyGame(): void {
     private resultMessage = '';
     private reviewOnly = false;
 
+    private figure: BodyFigure | null = null;
+    private figureLoading = false;
+    private figureUnavailable = false;
+    private lastFigurePart: Part | null = null;
+
     connectedCallback() {
-      if (!this.surface.firstChild) this.paint();
+      this.paint();
+    }
+
+    disconnectedCallback() {
+      this.figure?.dispose();
+      this.figure = null;
+      this.lastFigurePart = null;
+    }
+
+    private syncFigure(current: Part) {
+      const art = this.surface.querySelector<HTMLElement>('.art');
+      if (!art) return;
+      if (this.figure) {
+        this.figure.mount(
+          art,
+          current.panel,
+          this.lastFigurePart !== current || this.answer === 'shown',
+        );
+        this.lastFigurePart = current;
+        art.querySelector('#reset-figure')?.addEventListener('click', () => this.figure?.reset());
+      } else if (!this.figureUnavailable && !this.figureLoading && this.isConnected) {
+        this.figureLoading = true;
+        void import('./body-figure.ts')
+          .then(({ makeBodyFigure }) => {
+            if (!this.isConnected || !this.currentPart) return;
+            this.figure = makeBodyFigure(() => this.fallBack());
+            this.syncFigure(this.currentPart);
+          })
+          .catch(() => this.fallBack())
+          .finally(() => {
+            this.figureLoading = false;
+          });
+      }
+    }
+
+    private fallBack() {
+      this.figure?.dispose();
+      this.figure = null;
+      this.figureUnavailable = true;
+      if (this.isConnected) this.paint();
     }
 
     private get currentPart() {
@@ -276,10 +330,13 @@ export function registerBodyGame(): void {
                   const bad = this.wrong.has(part.id);
                   return `<button type="button" class="dot ${good ? 'good' : bad ? 'bad' : ''}"
                 style="left:${x / 3.2}%;top:${y / 3.2}%" aria-label="${part.sv}${part.spots.length > 1 ? ' i bilden ' + (i + 1) : ''}"
-                data-part="${part.id}" data-key="${part.id}-${i}" aria-disabled="${Boolean(this.answer) || bad}"></button>`;
+                data-part="${part.id}" data-key="${part.id}-${i}" data-x="${x}" data-y="${y}" aria-disabled="${Boolean(this.answer) || bad}"></button>`;
                 }),
               )
               .join('')}
+            <div class="figure-controls"><span>Dra för att vrida</span>
+              <button id="reset-figure" type="button">Återställ vyn</button>
+            </div>
           </div>
           <div class="controls">
             <p class="feedback" id="answer-feedback" aria-live="polite">${visibleResult}</p>
@@ -294,6 +351,7 @@ export function registerBodyGame(): void {
           </div>
         </div></section>`;
 
+      this.syncFigure(current);
       const details = this.surface.querySelector('details');
       details?.addEventListener('toggle', () => {
         if (details.isConnected) this.textOpen = details.open;
