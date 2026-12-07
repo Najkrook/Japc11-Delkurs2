@@ -1,7 +1,7 @@
 import type { TemplateResult } from 'lit-html';
 
 export type CourseSubView =
-  'hub' | 'vocab' | 'grammar' | 'dojo' | 'kanji' | 'quiz' | 'arena' | 'extra' | 'sushi';
+  'hub' | 'vocab' | 'grammar' | 'dojo' | 'kanji' | 'quiz' | 'arena' | 'extra' | 'sushi' | 'kroppen';
 
 export type VerbGroup = 'u-verb' | 'ru-verb' | 'irregular';
 

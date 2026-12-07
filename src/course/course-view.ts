@@ -1,4 +1,5 @@
 import { html } from 'lit-html';
+import { until } from 'lit-html/directives/until.js';
 import type { CourseHostContext, CourseSubView, CourseTemplate } from './types.ts';
 import { courseWeeks, getCourseWeekById } from './data/index.ts';
 import { getWeekProgressSummary } from './course-state.ts';
@@ -18,6 +19,25 @@ import { courseProgressPersistence } from '../cloud.ts';
 import { isSushiEntryAvailable, SUSHI_GAME_ENABLED } from './sushi-game/config.ts';
 
 type ExtraStudiesModule = typeof import('./components/extra-studies.ts');
+let bodyStudyReady = false;
+
+function renderBodyStudy(host: CourseHostContext, goBack: () => void) {
+  const lesson = html`<body-study .host=${host} .goBack=${goBack}></body-study>`;
+  if (bodyStudyReady) return lesson;
+  return until(
+    import('./body-study/lesson.ts').then(
+      () => {
+        bodyStudyReady = true;
+        return lesson;
+      },
+      () =>
+        html`<p role="alert">Kunde inte ladda lektionen.</p>
+          <button class="course-btn-secondary" @click=${() => host.render()}>Försök igen</button>`,
+    ),
+    html`<p role="status">Laddar kroppsdelar…</p>`,
+  );
+}
+
 let extraStudiesModule: ExtraStudiesModule | null = null;
 let extraStudiesLoadingPromise: Promise<ExtraStudiesModule> | null = null;
 let extraStudiesLoadError: Error | null = null;
@@ -646,28 +666,36 @@ export function renderCourseShell(host: CourseHostContext): CourseTemplate {
         <!-- ================= MAIN WORK AREA (Canvas) ================= -->
         <main class="course-main-container" id="main">
           ${
-            subView === 'hub'
-              ? renderWeekBentoHub(week, summary, host)
-              : subView === 'vocab'
-                ? renderVocabModule(week, progress, host, courseProgress.update, goHub)
-                : subView === 'dojo'
-                  ? renderTeFormDojo(week, progress, host, courseProgress.update, goHub)
-                  : subView === 'grammar'
-                    ? renderGrammarModule(
-                        week,
-                        host,
-                        () => selectCourseSubView('dojo', host),
-                        goHub,
-                      )
-                    : subView === 'kanji'
-                      ? renderKanjiModule(week, progress, host, courseProgress.update, goHub)
-                      : subView === 'arena'
-                        ? renderCourseArenaModule(host, goHub)
-                        : subView === 'extra'
-                          ? extraStudiesModule
-                            ? extraStudiesModule.renderExtraStudiesModule(host, goHub)
-                            : renderExtraStudiesPlaceholder(host)
-                          : renderWeekQuizModule(week, progress, host, courseProgress.update, goHub)
+            subView === 'kroppen'
+              ? renderBodyStudy(host, goHub)
+              : subView === 'hub'
+                ? renderWeekBentoHub(week, summary, host)
+                : subView === 'vocab'
+                  ? renderVocabModule(week, progress, host, courseProgress.update, goHub)
+                  : subView === 'dojo'
+                    ? renderTeFormDojo(week, progress, host, courseProgress.update, goHub)
+                    : subView === 'grammar'
+                      ? renderGrammarModule(
+                          week,
+                          host,
+                          () => selectCourseSubView('dojo', host),
+                          goHub,
+                        )
+                      : subView === 'kanji'
+                        ? renderKanjiModule(week, progress, host, courseProgress.update, goHub)
+                        : subView === 'arena'
+                          ? renderCourseArenaModule(host, goHub)
+                          : subView === 'extra'
+                            ? extraStudiesModule
+                              ? extraStudiesModule.renderExtraStudiesModule(host, goHub)
+                              : renderExtraStudiesPlaceholder(host)
+                            : renderWeekQuizModule(
+                                week,
+                                progress,
+                                host,
+                                courseProgress.update,
+                                goHub,
+                              )
           }
         </main>
       </div>
@@ -928,6 +956,17 @@ function renderWeekBentoHub(
           >
             Grammatikregler
           </button>
+          ${
+            week.lessonNumber === 7
+              ? html` <button
+                  type="button"
+                  class="course-btn-sage-outline"
+                  @click=${() => selectCourseSubView('kroppen', host)}
+                >
+                  Kroppsdelar i 3D →
+                </button>`
+              : ''
+          }
         </div>
       </div>
     </section>

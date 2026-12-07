@@ -16,6 +16,7 @@ const VALID_WEEKS = new Set(courseWeeks.map((w) => w.id));
 const VALID_SUBVIEWS = new Set<CourseSubView>([
   'hub',
   'vocab',
+  'kroppen',
   'grammar',
   'dojo',
   'kanji',
