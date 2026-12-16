@@ -1,6 +1,7 @@
 import { previewWeek } from './preview-week.ts';
+import { lesson11Vocab } from './lesson11-vocab.ts';
 
-export const week6Lesson11 = previewWeek(
+const week6Lesson11Base = previewWeek(
   6,
   'Önskemål & Erfarenheter',
   '休みのあと',
@@ -642,3 +643,8 @@ export const week6Lesson11 = previewWeek(
     },
   ],
 );
+
+export const week6Lesson11 = {
+  ...week6Lesson11Base,
+  vocab: lesson11Vocab,
+};

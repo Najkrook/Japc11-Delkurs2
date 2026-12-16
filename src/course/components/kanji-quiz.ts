@@ -1,14 +1,25 @@
 import { html } from 'lit-html';
 import type {
   CourseHostContext,
+  CourseKanjiItem,
   CourseProgressData,
   CourseTemplate,
   CourseWeek,
 } from '../types.ts';
-import { studyDrills } from '../study-drills.ts';
+import {
+  studyDrills,
+  type KanjiQuizFocus,
+  type KanjiQuizSessionSize,
+} from '../study-drills.ts';
 import type { UpdateCourseProgress } from '../course-progress.ts';
 
 const kanjiQuizDrill = studyDrills.kanjiQuiz;
+
+export interface KanjiQuizPoolOptions {
+  pool: CourseKanjiItem[];
+  distractorPool: CourseKanjiItem[];
+  scopeLabel: string;
+}
 
 export function renderKanjiQuizModule(
   week: CourseWeek,
@@ -16,14 +27,40 @@ export function renderKanjiQuizModule(
   host: CourseHostContext,
   updateProgress: UpdateCourseProgress,
   onExitQuiz: () => void,
+  poolOptions?: KanjiQuizPoolOptions,
 ): CourseTemplate {
-  const state = kanjiQuizDrill.read(week);
+  const activePool = poolOptions?.pool ?? week.kanji;
+  const distractorPool = poolOptions?.distractorPool ?? activePool;
+  const scopeLabel = poolOptions?.scopeLabel ?? `Kapitel ${week.lessonNumber}`;
+
+  const state = poolOptions
+    ? kanjiQuizDrill.readPool(activePool, distractorPool, scopeLabel)
+    : kanjiQuizDrill.read(week);
   const { questions, total, score } = state;
+
+  const focusOptions: Array<[KanjiQuizFocus, string]> = [
+    ['mixed', 'Blandat'],
+    ['meaning', 'Betydelse'],
+    ['reading', 'Läsning (ON/KUN)'],
+    ['compound', 'Sammansatta ord'],
+  ];
+
+  const sizeOptions: Array<[KanjiQuizSessionSize, string]> = [
+    [10, '10 frågor'],
+    [20, '20 frågor'],
+    ['all', `Alla (${activePool.length})`],
+  ];
+
+  const restartWith = (nextFocus: KanjiQuizFocus, nextSize: KanjiQuizSessionSize) => {
+    kanjiQuizDrill.startPool(activePool, distractorPool, nextFocus, nextSize, scopeLabel);
+    host.render();
+  };
 
   if (!questions.length) {
     return html`
       <div class="course-empty-card">
-        <h2>Inga kanji att testa i detta kapitel än.</h2>
+        <h2>Inga kanji-frågor att testa i detta urval.</h2>
+        <p>Välj ett bredare kapitel- eller fokusfilter för att starta quizet.</p>
         <button class="course-btn-primary" @click=${onExitQuiz}>Tillbaka till Kanjibanken</button>
       </div>
     `;
@@ -33,20 +70,24 @@ export function renderKanjiQuizModule(
   if (state.finished) {
     const pct = Math.round((score / total) * 100);
 
-    // Identify kanji that were answered correctly
     const correctKanjiIds = Array.from(
       new Set(
         questions
-          .filter((q) => q.kanjiId && state.answers[q.id] === q.answer)
+          .filter((q) => {
+            if (!q.kanjiId) return false;
+            const isOk =
+              q.id in state.correctness ? state.correctness[q.id] : state.answers[q.id] === q.answer;
+            return isOk;
+          })
           .map((q) => q.kanjiId!),
       ),
     );
     const unmasteredCorrect = correctKanjiIds.filter((id) => !progress.masteredKanjiIds[id]);
 
     return html`
-      <section class="course-module-section" aria-label="Resultat för kapitlets kanji-quiz">
+      <section class="course-module-section" aria-label="Resultat för kanji-quiz">
         <div class="course-quiz-result-card">
-          <span class="course-eyebrow"> KANJI-QUIZ AVKLARAT · KAPITEL ${week.lessonNumber} </span>
+          <span class="course-eyebrow">KANJI-QUIZ AVKLARAT · ${scopeLabel.toUpperCase()}</span>
           <h1>
             ${pct >= 90 ? '🌟 Fantastiskt kanji-minne!' : pct >= 70 ? '🎉 Riktigt bra jobbat!' : '💪 Bra kämpat, övning ger färdighet!'}
           </h1>
@@ -57,7 +98,7 @@ export function renderKanjiQuizModule(
           <p>
             ${
               pct === 100
-                ? 'Full pott! Du har järnkoll på kapitlets kanji, läsningar och sammansättningar.'
+                ? 'Full pott! Du har järnkoll på dessa kanji, läsningar och sammansättningar.'
                 : 'Gå igenom förklaringarna nedan för att repetera tecknen och minnesreglerna.'
             }
           </p>
@@ -91,7 +132,8 @@ export function renderKanjiQuizModule(
           <div class="course-quiz-review-list">
             ${questions.map((q, i) => {
               const userAns = state.answers[q.id];
-              const ok = userAns === q.answer;
+              const ok =
+                q.id in state.correctness ? state.correctness[q.id] : userAns === q.answer;
               return html`
                 <div class="course-quiz-review-item ${ok ? 'ok' : 'err'}">
                   <div class="course-quiz-review-head">
@@ -113,10 +155,7 @@ export function renderKanjiQuizModule(
             <button
               type="button"
               class="course-btn-secondary"
-              @click=${() => {
-                kanjiQuizDrill.start(week);
-                host.render();
-              }}
+              @click=${() => restartWith(state.focus, state.sessionSize)}
             >
               🔄 Gör om testet med nya frågor
             </button>
@@ -130,27 +169,83 @@ export function renderKanjiQuizModule(
   }
 
   // Active quiz screen
-  const { index: safeIdx, current, chosen } = state;
+  const { index: safeIdx, current, chosen, chosenCorrect } = state;
 
   const chooseOption = (choice: string) => {
     kanjiQuizDrill.choose(choice);
     host.render();
   };
 
-  const advance = () => {
-    kanjiQuizDrill.advance();
+  const handleTypedSubmit = (e?: Event) => {
+    e?.preventDefault();
+    kanjiQuizDrill.submitTyped();
     host.render();
   };
 
+  const advance = () => {
+    kanjiQuizDrill.advance();
+    host.render();
+    if (typeof requestAnimationFrame !== 'undefined' && state.inputMode === 'write') {
+      requestAnimationFrame(() => {
+        const input = document.getElementById('kanji-quiz-write-input') as HTMLInputElement | null;
+        input?.focus();
+      });
+    }
+  };
+
   return html`
-    <section class="course-module-section" aria-label="Kapitlets Kanji-Quiz">
-      <div class="course-module-topbar">
-        <button class="course-back-btn" @click=${onExitQuiz}>
-          ← Avbryt och gå till Kanjibanken
-        </button>
-        <span class="course-quiz-progress-label">
-          Fråga ${safeIdx + 1} av ${total} · Kanji-Quiz Kapitel ${week.lessonNumber}
-        </span>
+    <div class="vocab-quiz-shell" data-testid="kanji-quiz-shell">
+      <div class="vocab-quiz-controls-row">
+        <div class="course-pill-switch" role="group" aria-label="Svarssätt för kanji-quiz">
+          <button
+            type="button"
+            class=${state.inputMode === 'choices' ? 'active' : ''}
+            @click=${() => {
+              kanjiQuizDrill.setInputMode('choices');
+              host.render();
+            }}
+          >
+            Flerval
+          </button>
+          <button
+            type="button"
+            class=${state.inputMode === 'write' ? 'active' : ''}
+            @click=${() => {
+              kanjiQuizDrill.setInputMode('write');
+              host.render();
+            }}
+          >
+            Skriv svar
+          </button>
+        </div>
+
+        <div class="vocab-quiz-size-group" role="group" aria-label="Fokus för kanji-quiz">
+          ${focusOptions.map(
+            ([fKey, fLabel]) => html`
+              <button
+                type="button"
+                class="course-filter-chip ${state.focus === fKey ? 'active' : ''}"
+                @click=${() => restartWith(fKey, state.sessionSize)}
+              >
+                ${fLabel}
+              </button>
+            `,
+          )}
+        </div>
+
+        <div class="vocab-quiz-size-group" role="group" aria-label="Antal frågor">
+          ${sizeOptions.map(
+            ([sz, szLabel]) => html`
+              <button
+                type="button"
+                class="course-filter-chip ${state.sessionSize === sz ? 'active' : ''}"
+                @click=${() => restartWith(state.focus, sz)}
+              >
+                ${szLabel}
+              </button>
+            `,
+          )}
+        </div>
       </div>
 
       <div class="course-quiz-progress-bar">
@@ -160,48 +255,78 @@ export function renderKanjiQuizModule(
       <div class="dojo-arena-card course-quiz-card">
         <div class="dojo-arena-meta">
           <span class="dojo-step-counter">Fråga ${safeIdx + 1} / ${total}</span>
-          <span class="course-cat-tag">Kanji · Kapitel ${week.lessonNumber}</span>
+          <span class="course-cat-tag">Kanji · ${scopeLabel}</span>
+          <span class="dojo-step-counter">Rätt: ${score}</span>
         </div>
 
         ${
-          current.contextJp && current.contextJp.length <= 2
+          current.contextJp && current.contextJp.length <= 4
             ? html`<div class="kanji-quiz-hero-glyph" lang="ja">${current.contextJp}</div>`
             : ''
         }
 
-        <h1 class="course-quiz-prompt">${current.prompt}</h1>
+        <h2 class="course-quiz-prompt">${current.prompt}</h2>
 
-        <div class="dojo-choices-grid" role="group" aria-label="Svarsalternativ">
-          ${current.choices.map((choice) => {
-            const isSelected = chosen === choice;
-            const isCorrect = choice === current.answer;
-            let stateClass = '';
-            if (chosen !== null) {
-              if (isCorrect) stateClass = 'correct';
-              else if (isSelected) stateClass = 'wrong';
-            }
-            return html`
-              <button
-                type="button"
-                class="dojo-choice-btn ${stateClass}"
-                ?disabled=${chosen !== null}
-                @click=${() => chooseOption(choice)}
-              >
-                <span>${choice}</span>
-              </button>
-            `;
-          })}
-        </div>
+        ${state.inputMode === 'choices'
+          ? html`
+              <div class="dojo-choices-grid" role="group" aria-label="Svarsalternativ">
+                ${current.choices.map((choice) => {
+                  const isSelected = chosen === choice;
+                  const isCorrect = choice === current.answer;
+                  let stateClass = '';
+                  if (chosen !== null) {
+                    if (isCorrect) stateClass = 'correct';
+                    else if (isSelected) stateClass = 'wrong';
+                  }
+                  return html`
+                    <button
+                      type="button"
+                      class="dojo-choice-btn ${stateClass}"
+                      ?disabled=${chosen !== null}
+                      @click=${() => chooseOption(choice)}
+                    >
+                      <span>${choice}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            `
+          : html`
+              <form class="vocab-quiz-write-form" @submit=${handleTypedSubmit}>
+                <input
+                  id="kanji-quiz-write-input"
+                  type="text"
+                  class="vocab-quiz-input"
+                  autocomplete="off"
+                  spellcheck="false"
+                  ?disabled=${chosen !== null}
+                  placeholder="Skriv läsning (hiragana/katakana), kanji eller betydelse..."
+                  .value=${state.typedInput}
+                  @input=${(e: Event) => {
+                    kanjiQuizDrill.setTypedInput((e.target as HTMLInputElement).value);
+                    host.render();
+                  }}
+                />
+                <button
+                  type="submit"
+                  class="course-btn-primary"
+                  ?disabled=${chosen !== null || !state.typedInput.trim()}
+                >
+                  Kontrollera
+                </button>
+              </form>
+            `}
 
         ${
           chosen !== null
             ? html`
                 <div
-                  class="dojo-feedback-box ${chosen === current.answer ? 'ok' : 'err'}"
+                  class="dojo-feedback-box ${chosenCorrect ? 'ok' : 'err'}"
                   role="status"
+                  data-testid="kanji-quiz-feedback"
                 >
                   <strong>
-                    ${chosen === current.answer ? '✨ Rätt svar!' : `💡 Rätt svar: ${current.answer}`}
+                    ${chosenCorrect ? '✨ Rätt svar!' : `💡 Rätt svar: ${current.answer}`}
                   </strong>
                   <p>${current.explanationSv}</p>
                 </div>
@@ -215,6 +340,6 @@ export function renderKanjiQuizModule(
             : ''
         }
       </div>
-    </section>
+    </div>
   `;
 }

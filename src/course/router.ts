@@ -2,13 +2,20 @@ import type { CourseHostContext, CourseSubView } from './types.ts';
 import { courseWeeks } from './data/index.ts';
 import { courseProgress as defaultCourseProgress } from './course-view.ts';
 import { courseArenaManager as defaultArenaManager } from './multiplayer/arena-service.ts';
-import { loadExtraStudiesModule, loadSushiGameModule } from './course-view.ts';
+import {
+  loadExtraStudiesModule,
+  loadL12WorksheetModule,
+  loadSushiGameModule,
+} from './course-view.ts';
 import { isSushiEntryAvailable } from './sushi-game/config.ts';
+import { studyDrills } from './study-drills.ts';
 
 export interface CourseRoute {
   weekId: string;
   subView: CourseSubView;
   arenaRoomCode?: string;
+  vocabScope?: 'all';
+  kanjiScope?: 'all';
 }
 
 const VALID_WEEKS = new Set(courseWeeks.map((w) => w.id));
@@ -24,6 +31,7 @@ const VALID_SUBVIEWS = new Set<CourseSubView>([
   'arena',
   'extra',
   'sushi',
+  'l12-papper',
 ]);
 
 const SUBVIEW_ALIASES: Record<string, CourseSubView> = {
@@ -46,6 +54,7 @@ const SUBVIEW_ALIASES: Record<string, CourseSubView> = {
   sushi: 'sushi',
   restaurang: 'sushi',
   sushigame: 'sushi',
+  'l12-papper': 'l12-papper',
 };
 
 function normalizeWeekId(raw: string, fallback: string): string {
@@ -127,6 +136,14 @@ export function parseRoute(hash: string, fallbackWeekId = 'week-1'): CourseRoute
     };
   }
 
+  // Pattern: #/l12-papper (unlisted review sheet)
+  if (first === 'l12-papper') {
+    return {
+      weekId: fallback,
+      subView: 'l12-papper',
+    };
+  }
+
   // Pattern: #/sushi or #/restaurang
   if (first === 'sushi' || first === 'restaurang' || first === 'sushigame') {
     return {
@@ -150,9 +167,15 @@ export function parseRoute(hash: string, fallbackWeekId = 'week-1'): CourseRoute
     return { weekId, subView };
   }
 
-  // Direct subviews or aliases: #/vocab, #/dojo, #/glosor, etc.
+  // Direct subviews or aliases: #/vocab, #/dojo, #/glosor, #/glosor/alla, #/vocab/all, #/kanji/alla
   if (first in SUBVIEW_ALIASES) {
     const subView = SUBVIEW_ALIASES[first];
+    if (subView === 'vocab' && (parts[1] === 'alla' || parts[1] === 'all')) {
+      return { weekId: fallback, subView: 'vocab', vocabScope: 'all' };
+    }
+    if (subView === 'kanji' && (parts[1] === 'alla' || parts[1] === 'all')) {
+      return { weekId: fallback, subView: 'kanji', kanjiScope: 'all' };
+    }
     return { weekId: fallback, subView };
   }
 
@@ -169,8 +192,17 @@ export function formatRoute(route: CourseRoute): string {
   if (route.subView === 'extra') {
     return '#/extra';
   }
+  if (route.subView === 'l12-papper') {
+    return '#/l12-papper';
+  }
   if (route.subView === 'sushi') {
     return isSushiEntryAvailable() ? '#/sushi' : `#/vecka/${route.weekId}`;
+  }
+  if (route.subView === 'vocab' && route.vocabScope === 'all') {
+    return '#/glosor/alla';
+  }
+  if (route.subView === 'kanji' && route.kanjiScope === 'all') {
+    return '#/kanji/alla';
   }
   if (route.subView === 'hub') {
     return `#/vecka/${route.weekId}`;
@@ -250,7 +282,19 @@ export class CourseRouter {
     });
 
     // 4. Initial synchronization on page load
-    const currentHash = this.windowObj.location?.hash || '';
+    let currentHash = this.windowObj.location?.hash || '';
+    const pathname = this.windowObj.location?.pathname || '';
+    if (
+      (!currentHash || currentHash === '#' || currentHash === '#/') &&
+      /^\/l12-papper\/?$/i.test(pathname)
+    ) {
+      currentHash = '#/l12-papper';
+      if (this.windowObj.history?.replaceState) {
+        this.windowObj.history.replaceState(null, '', '/#/l12-papper');
+      } else if (this.windowObj.location) {
+        this.windowObj.location.hash = '#/l12-papper';
+      }
+    }
     if (currentHash && currentHash !== '#' && currentHash !== '#/') {
       this.syncFromHash();
       // Ensure the URL in the address bar is normalized without adding an extra history entry
@@ -303,6 +347,14 @@ export class CourseRouter {
 
       const weekChanged = route.weekId !== currentSnapshot.activeWeekId;
       const subViewChanged = route.subView !== currentSnapshot.activeSubView;
+      const vocabScopeChanged =
+        route.subView === 'vocab' &&
+        ((route.vocabScope === 'all' && studyDrills.vocab.getScope() !== 'all') ||
+          (!route.vocabScope && studyDrills.vocab.getScope() === 'all'));
+      const kanjiScopeChanged =
+        route.subView === 'kanji' &&
+        ((route.kanjiScope === 'all' && studyDrills.kanji.getScope() !== 'all') ||
+          (!route.kanjiScope && studyDrills.kanji.getScope() === 'all'));
 
       if (weekChanged) {
         this.progress.update({ type: 'week', weekId: route.weekId });
@@ -315,8 +367,21 @@ export class CourseRouter {
         if (route.subView === 'sushi') {
           loadSushiGameModule(this.host).catch(() => {});
         }
+        if (route.subView === 'l12-papper') {
+          loadL12WorksheetModule(this.host).catch(() => {});
+        }
       }
-      if (weekChanged || subViewChanged) {
+      if (route.subView === 'vocab' && route.vocabScope === 'all') {
+        studyDrills.vocab.selectScope('all');
+      } else if (route.subView === 'vocab' && !route.vocabScope && vocabScopeChanged) {
+        studyDrills.vocab.selectScope('current');
+      }
+      if (route.subView === 'kanji' && route.kanjiScope === 'all') {
+        studyDrills.kanji.selectScope('all');
+      } else if (route.subView === 'kanji' && !route.kanjiScope && kanjiScopeChanged) {
+        studyDrills.kanji.selectScope('current');
+      }
+      if (weekChanged || subViewChanged || vocabScopeChanged || kanjiScopeChanged) {
         this.host?.render();
       }
     } finally {
@@ -346,6 +411,14 @@ export class CourseRouter {
       weekId: snapshot.activeWeekId,
       subView: snapshot.activeSubView,
       arenaRoomCode,
+      vocabScope:
+        snapshot.activeSubView === 'vocab' && studyDrills.vocab.getScope() === 'all'
+          ? 'all'
+          : undefined,
+      kanjiScope:
+        snapshot.activeSubView === 'kanji' && studyDrills.kanji.getScope() === 'all'
+          ? 'all'
+          : undefined,
     });
 
     const currentHash = this.windowObj.location?.hash || '';

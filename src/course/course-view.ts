@@ -19,6 +19,7 @@ import { courseProgressPersistence } from '../cloud.ts';
 import { isSushiEntryAvailable, SUSHI_GAME_ENABLED } from './sushi-game/config.ts';
 
 type ExtraStudiesModule = typeof import('./components/extra-studies.ts');
+type L12WorksheetModule = typeof import('./components/l12-worksheet.ts');
 let bodyStudyReady = false;
 
 function renderBodyStudy(host: CourseHostContext, goBack: () => void) {
@@ -102,6 +103,78 @@ type SushiGameModule = typeof import('./sushi-game/sushi-view.ts');
 let sushiGameModule: SushiGameModule | null = null;
 let sushiGameLoadingPromise: Promise<SushiGameModule> | null = null;
 let sushiGameLoadError: Error | null = null;
+
+let l12WorksheetModule: L12WorksheetModule | null = null;
+let l12WorksheetLoadingPromise: Promise<L12WorksheetModule> | null = null;
+let l12WorksheetLoadError: Error | null = null;
+
+export function loadL12WorksheetModule(host?: CourseHostContext): Promise<L12WorksheetModule> {
+  if (l12WorksheetModule) {
+    return Promise.resolve(l12WorksheetModule);
+  }
+  if (l12WorksheetLoadingPromise) {
+    return l12WorksheetLoadingPromise;
+  }
+  l12WorksheetLoadError = null;
+  l12WorksheetLoadingPromise = import('./components/l12-worksheet.ts')
+    .then((mod) => {
+      l12WorksheetModule = mod;
+      l12WorksheetLoadingPromise = null;
+      host?.render();
+      return mod;
+    })
+    .catch((err) => {
+      l12WorksheetLoadError = err instanceof Error ? err : new Error(String(err));
+      l12WorksheetLoadingPromise = null;
+      host?.render();
+      throw err;
+    });
+  return l12WorksheetLoadingPromise;
+}
+
+function renderL12WorksheetPlaceholder(
+  host: CourseHostContext,
+  onBack: () => void,
+): CourseTemplate {
+  if (l12WorksheetLoadError) {
+    return html`
+      <div class="course-app-shell" data-course-theme=${host.theme}>
+        <main class="course-main-container" style="padding: 40px 24px;">
+          <div class="course-loading course-loading-error" role="alert">
+            <p>Kunde inte ladda genomgångsbladet.</p>
+            <div style="display: flex; gap: 10px; justify-content: center;">
+              <button
+                type="button"
+                class="course-btn-primary"
+                @click=${() => {
+                  l12WorksheetLoadError = null;
+                  loadL12WorksheetModule(host).catch(() => {});
+                  host.render();
+                }}
+              >
+                Försök igen
+              </button>
+              <button type="button" class="course-btn-secondary" @click=${onBack}>
+                ← Tillbaka till kursen
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    `;
+  }
+
+  return html`
+    <div class="course-app-shell" data-course-theme=${host.theme}>
+      <main class="course-main-container" style="padding: 40px 24px;">
+        <div class="course-loading" role="status" aria-live="polite">
+          <div class="course-loading-spinner" aria-hidden="true"></div>
+          <div>Laddar L12-genomgångsblad...</div>
+        </div>
+      </main>
+    </div>
+  `;
+}
 
 export function loadSushiGameModule(host?: CourseHostContext): Promise<SushiGameModule> {
   // A literal false in production also removes the dynamic import from the bundle.
@@ -277,7 +350,20 @@ export function selectCourseSubView(subView: CourseSubView, host?: CourseHostCon
   if (subView === 'sushi' && !sushiGameModule) {
     loadSushiGameModule(host).catch(() => {});
   }
+  if (subView === 'l12-papper' && !l12WorksheetModule) {
+    loadL12WorksheetModule(host).catch(() => {});
+  }
   host?.render();
+}
+
+export function openAllChaptersVocab(host?: CourseHostContext): void {
+  studyDrills.vocab.selectScope('all');
+  selectCourseSubView('vocab', host);
+}
+
+export function openAllChaptersKanji(host?: CourseHostContext): void {
+  studyDrills.kanji.selectScope('all');
+  selectCourseSubView('kanji', host);
 }
 
 export function renderCourseShell(host: CourseHostContext): CourseTemplate {
@@ -317,6 +403,22 @@ export function renderCourseShell(host: CourseHostContext): CourseTemplate {
     );
   }
 
+  if (subView === 'l12-papper') {
+    sushiGameModule?.leaveSushiView();
+    const goBackToCourse = () => {
+      l12WorksheetModule?.resetL12WorksheetState();
+      selectCourseSubView('hub', host);
+    };
+    if (!l12WorksheetModule && !l12WorksheetLoadingPromise && !l12WorksheetLoadError) {
+      loadL12WorksheetModule(host).catch(() => {});
+    }
+    if (!l12WorksheetModule) {
+      return renderL12WorksheetPlaceholder(host, goBackToCourse);
+    }
+    return l12WorksheetModule.renderL12WorksheetPage(host, goBackToCourse);
+  }
+
+  l12WorksheetModule?.resetL12WorksheetState();
   sushiGameModule?.leaveSushiView();
   const goHub = () => selectCourseSubView('hub', host);
 
@@ -571,6 +673,87 @@ export function renderCourseShell(host: CourseHostContext): CourseTemplate {
               })}
             </div>
 
+            <!-- All Chapters Vocab & Kanji Shortcuts -->
+            ${(() => {
+              const allVocab = courseWeeks.flatMap((w) => w.vocab);
+              const allMastered = allVocab.filter((v) => progress.masteredVocabIds[v.id]).length;
+              const allPct =
+                allVocab.length > 0 ? Math.round((allMastered / allVocab.length) * 100) : 0;
+              const isAllVocabActive =
+                subView === 'vocab' && studyDrills.vocab.getScope() === 'all';
+
+              const allKanji = courseWeeks.flatMap((w) => w.kanji);
+              const allKanjiMastered = allKanji.filter(
+                (k) => progress.masteredKanjiIds[k.id],
+              ).length;
+              const allKanjiPct =
+                allKanji.length > 0 ? Math.round((allKanjiMastered / allKanji.length) * 100) : 0;
+              const isAllKanjiActive =
+                subView === 'kanji' && studyDrills.kanji.getScope() === 'all';
+
+              return html`
+                <div class="course-sidebar-section-label">SAMLAD TRÄNING 6–12</div>
+                <div
+                  class="course-week-ribbon"
+                  role="tablist"
+                  aria-label="Samlad träning kapitel 6–12"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    data-course-nav="all-vocab"
+                    aria-selected=${isAllVocabActive ? 'true' : 'false'}
+                    class="course-week-tab course-all-vocab-tab ${isAllVocabActive ? 'active' : ''}"
+                    @click=${() => openAllChaptersVocab(host)}
+                  >
+                    <div class="week-tab-row">
+                      <span class="week-tab-indicator ${isAllVocabActive ? 'active' : ''}">
+                        ${isAllVocabActive ? '◉' : '📚'}
+                      </span>
+                      <div class="week-tab-body">
+                        <div class="week-tab-head">
+                          <strong class="week-tab-title">Alla glosor 6–12</strong>
+                          <span class="week-tab-pct">${allPct}%</span>
+                        </div>
+                        <span class="week-tab-sub"
+                          >${allMastered} / ${allVocab.length} ord · Quiz & Kort</span
+                        >
+                        <div class="week-tab-bar">
+                          <span style="width: ${allPct}%"></span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-course-nav="all-kanji"
+                    aria-selected=${isAllKanjiActive ? 'true' : 'false'}
+                    class="course-week-tab course-all-kanji-tab ${isAllKanjiActive ? 'active' : ''}"
+                    @click=${() => openAllChaptersKanji(host)}
+                  >
+                    <div class="week-tab-row">
+                      <span class="week-tab-indicator ${isAllKanjiActive ? 'active' : ''}">
+                        ${isAllKanjiActive ? '◉' : '漢'}
+                      </span>
+                      <div class="week-tab-body">
+                        <div class="week-tab-head">
+                          <strong class="week-tab-title">Alla kanji 6–12</strong>
+                          <span class="week-tab-pct">${allKanjiPct}%</span>
+                        </div>
+                        <span class="week-tab-sub"
+                          >${allKanjiMastered} / ${allKanji.length} tecken · Rita & Quiz</span
+                        >
+                        <div class="week-tab-bar">
+                          <span style="width: ${allKanjiPct}%"></span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              `;
+            })()}
+
             <!-- Extra studier Section -->
             <div class="course-sidebar-section-label">EXTRA STUDIER</div>
             <div class="course-week-ribbon" role="tablist" aria-label="Extra studier">
@@ -727,6 +910,12 @@ export function renderCourseShell(host: CourseHostContext): CourseTemplate {
       <footer class="course-footer">
         <span>${host.status} · JAPC11 Delkurs 2 (Genki I Kapitel 6–12)</span>
         <div class="course-footer-links">
+          <button type="button" class="course-text-link" @click=${() => openAllChaptersVocab(host)}>
+            Alla glosor (Kap 6–12)
+          </button>
+          <button type="button" class="course-text-link" @click=${() => openAllChaptersKanji(host)}>
+            Alla kanji (Kap 6–12)
+          </button>
           <button
             type="button"
             class="course-text-link"

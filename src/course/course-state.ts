@@ -29,9 +29,11 @@ export function readCourseProgress(
       storage.getItem(`tentaplugg-course-v1-${uid || 'guest'}`);
     if (!raw) return createFreshCourseProgress();
     const parsed = JSON.parse(raw) as Partial<CourseProgressData>;
+    const sanitizedSubView = parsed.activeSubView === 'l12-papper' ? 'hub' : parsed.activeSubView;
     return {
       ...createFreshCourseProgress(),
       ...parsed,
+      ...(sanitizedSubView ? { activeSubView: sanitizedSubView } : {}),
       masteredVocabIds: { ...(parsed.masteredVocabIds || {}) },
       masteredKanjiIds: { ...(parsed.masteredKanjiIds || {}) },
       masteredDojoIds: { ...(parsed.masteredDojoIds || {}) },
@@ -237,6 +239,7 @@ export function selectLatestCourseProgress(
   return structuredClone({
     ...createFreshCourseProgress(),
     ...selected,
+    activeSubView: selected.activeSubView === 'l12-papper' ? 'hub' : selected.activeSubView,
     masteredVocabIds: selected.masteredVocabIds || {},
     masteredKanjiIds: selected.masteredKanjiIds || {},
     masteredDojoIds: selected.masteredDojoIds || {},

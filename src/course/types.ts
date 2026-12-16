@@ -1,7 +1,17 @@
 import type { TemplateResult } from 'lit-html';
 
 export type CourseSubView =
-  'hub' | 'vocab' | 'grammar' | 'dojo' | 'kanji' | 'quiz' | 'arena' | 'extra' | 'sushi' | 'kroppen';
+  | 'hub'
+  | 'vocab'
+  | 'grammar'
+  | 'dojo'
+  | 'kanji'
+  | 'quiz'
+  | 'arena'
+  | 'extra'
+  | 'sushi'
+  | 'kroppen'
+  | 'l12-papper';
 
 export type VerbGroup = 'u-verb' | 'ru-verb' | 'irregular';
 
@@ -19,6 +29,7 @@ export interface CourseVocabItem {
   sv: string;
   en: string;
   category: VocabCategory;
+  isAdditional?: boolean;
   noteSv?: string;
   exampleJp: string;
   exampleSv: string;

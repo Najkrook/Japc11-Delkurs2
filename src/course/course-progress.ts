@@ -70,6 +70,14 @@ function apply(data: CourseProgressData, command: CourseProgressCommand, now: nu
   }
 }
 
+function sanitizeForPersistence(data: CourseProgressData): CourseProgressData {
+  const copy = structuredClone(data);
+  if (copy.activeSubView === 'l12-papper') {
+    copy.activeSubView = 'hub';
+  }
+  return copy;
+}
+
 /** Owns transitions and persistence ordering. Views only read snapshots and issue commands. */
 export function createCourseProgress(
   persistence: CourseProgressPersistence,
@@ -78,7 +86,7 @@ export function createCourseProgress(
 ) {
   let uid: string | null = null;
   let data = persistence.readLocal(uid);
-  let sessionBaseline = structuredClone(data);
+  let sessionBaseline = sanitizeForPersistence(data);
   let generation = 0;
   let hydrated = true;
   let loading: Promise<void> | undefined;
@@ -87,10 +95,10 @@ export function createCourseProgress(
   const writes = new Map<string, Promise<void>>();
   const writeErrors = new Map<string, unknown>();
   const notify = () => listeners.forEach((listener) => listener());
-  const saveLocal = () => persistence.writeLocal(uid, structuredClone(data));
+  const saveLocal = () => persistence.writeLocal(uid, sanitizeForPersistence(data));
 
   function saveCloud(userId: string): void {
-    const snapshot = structuredClone(data);
+    const snapshot = sanitizeForPersistence(data);
     // Serialize immutable snapshots, including when the user leaves and returns.
     const write = (writes.get(userId) ?? Promise.resolve())
       .then(async () => {
@@ -118,7 +126,7 @@ export function createCourseProgress(
       if (currentActiveWeekId && currentActiveWeekId !== 'week-1') {
         data.activeWeekId = currentActiveWeekId;
       }
-      sessionBaseline = structuredClone(data);
+      sessionBaseline = sanitizeForPersistence(data);
       pending = [];
       loading = undefined;
       hydrated = !uid;
@@ -136,11 +144,17 @@ export function createCourseProgress(
         const cloud = await persistence.readCloud(userToLoad);
         if (generation !== startedGeneration) return;
         const before = data;
+        const keepHiddenWorksheet =
+          before.activeSubView === 'l12-papper' &&
+          !pending.some((edit) => edit.command.type === 'subview' || edit.command.type === 'week');
         data = cloud ? selectLatestCourseProgress(baseline, cloud) : baseline;
         for (const edit of pending) apply(data, edit.command, edit.at);
+        if (keepHiddenWorksheet) {
+          data.activeSubView = 'l12-papper';
+        }
         if (pending.length) data.updatedAt = Math.max(now(), data.updatedAt + 1, before.updatedAt);
         hydrated = true;
-        sessionBaseline = structuredClone(data);
+        sessionBaseline = sanitizeForPersistence(data);
         if (
           before.activeWeekId !== data.activeWeekId ||
           before.activeSubView !== data.activeSubView
@@ -189,6 +203,11 @@ export function createCourseProgress(
       return () => listeners.delete(listener);
     },
     update(command: CourseProgressCommand): void {
+      if (command.type === 'subview' && command.subView === 'l12-papper') {
+        setCourseSubView(data, 'l12-papper');
+        notify();
+        return;
+      }
       const at = Math.max(now(), data.updatedAt + 1);
       apply(data, command, at);
       data.updatedAt = at;

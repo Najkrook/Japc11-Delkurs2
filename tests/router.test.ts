@@ -298,3 +298,39 @@ test('Router: Entering arena room updates URL to #/arena/<code> and leaving rest
 
   router.destroy();
 });
+
+test('Router: parses and formats #/glosor/alla and #/vocab/all for all-chapters vocab mode', () => {
+  assert.deepEqual(parseRoute('#/glosor/alla', 'week-2'), {
+    weekId: 'week-2',
+    subView: 'vocab',
+    vocabScope: 'all',
+  });
+  assert.deepEqual(parseRoute('#/vocab/all', 'week-1'), {
+    weekId: 'week-1',
+    subView: 'vocab',
+    vocabScope: 'all',
+  });
+  assert.equal(
+    formatRoute({ weekId: 'week-1', subView: 'vocab', vocabScope: 'all' }),
+    '#/glosor/alla',
+  );
+  assert.equal(normalizeHash('#/vocab/all', 'week-3'), '#/glosor/alla');
+});
+
+test('Router: parses and formats #/kanji/alla and #/kanji/all for all-chapters kanji mode', () => {
+  assert.deepEqual(parseRoute('#/kanji/alla', 'week-2'), {
+    weekId: 'week-2',
+    subView: 'kanji',
+    kanjiScope: 'all',
+  });
+  assert.deepEqual(parseRoute('#/kanji/all', 'week-1'), {
+    weekId: 'week-1',
+    subView: 'kanji',
+    kanjiScope: 'all',
+  });
+  assert.equal(
+    formatRoute({ weekId: 'week-1', subView: 'kanji', kanjiScope: 'all' }),
+    '#/kanji/alla',
+  );
+  assert.equal(normalizeHash('#/kanji/all', 'week-3'), '#/kanji/alla');
+});

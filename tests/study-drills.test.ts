@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildKanjiQuizQuestions,
+  buildVocabChoices,
   createStudyDrills,
   getDojoExpectedForm,
+  gradeKanjiTypedAnswer,
+  gradeVocabTypedAnswer,
 } from '../src/course/study-drills.ts';
 import { recordQuizMistakes } from '../src/course/components/week-quiz.ts';
 import { createCourseProgress, type CourseProgressCommand } from '../src/course/course-progress.ts';
@@ -590,4 +593,156 @@ test('Kanji Quiz Choices: Random distribution of answer positions across choices
     uniqueIndices.size > 1,
     'Kanji quiz answers should be distributed across multiple positions (0, 1, 2, 3), not fixed to index 0',
   );
+});
+
+test('Multi-chapter vocab drill: supports all chapters (6-12), custom chapter selection, search, direction and shuffle', () => {
+  const { drills, progress } = setup(courseWeeks[0]);
+  const totalAllChapters = courseWeeks.reduce((sum, w) => sum + w.vocab.length, 0);
+  assert.ok(totalAllChapters >= 500, `Expected full Ch 6-12 vocab bank, got ${totalAllChapters}`);
+
+  // Default scope is current chapter only
+  const currentState = drills.vocab.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.equal(currentState.scope, 'current');
+  assert.equal(currentState.totalPoolCount, courseWeeks[0].vocab.length);
+
+  // Switch to all chapters 6-12
+  drills.vocab.selectScope('all');
+  const allState = drills.vocab.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.equal(allState.scope, 'all');
+  assert.equal(allState.totalPoolCount, totalAllChapters);
+  assert.deepEqual(allState.selectedLessons, [6, 7, 8, 9, 10, 11, 12]);
+
+  // Custom chapter toggle: Kap 6 + Kap 10
+  drills.vocab.toggleLesson(6);
+  drills.vocab.toggleLesson(10);
+  const customState = drills.vocab.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.equal(customState.scope, 'custom');
+  assert.deepEqual(customState.selectedLessons, [6, 10]);
+  assert.equal(
+    customState.totalPoolCount,
+    courseWeeks[0].vocab.length + courseWeeks[4].vocab.length,
+  );
+
+  // Search filters across selected chapters
+  drills.vocab.setSearchQuery('新幹線');
+  const searchState = drills.vocab.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.equal(searchState.items.length, 1);
+  assert.equal(searchState.items[0].kana, 'しんかんせん');
+  drills.vocab.setSearchQuery('');
+
+  // Direction and shuffle toggles
+  drills.vocab.setDirection('sv-jp');
+  drills.vocab.toggleShuffle();
+  const shuffledState = drills.vocab.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.equal(shuffledState.direction, 'sv-jp');
+  assert.equal(shuffledState.shuffled, true);
+  assert.equal(shuffledState.items.length, customState.totalPoolCount);
+});
+
+test('Vocab Quiz drill: generates 4 unique choices, grades typed JP/SV answers, and tracks mistakes', () => {
+  const allVocab = courseWeeks.flatMap((w) => w.vocab);
+  const sample = allVocab.slice(0, 6);
+  const target = sample[0];
+
+  // Choices builder
+  const choicesJpSv = buildVocabChoices(target, allVocab, 'jp-sv');
+  assert.equal(choicesJpSv.length, 4);
+  assert.equal(new Set(choicesJpSv).size, 4);
+  assert.ok(choicesJpSv.includes(target.sv));
+
+  // Typed answer grading
+  assert.equal(gradeVocabTypedAnswer(target, target.kana, 'sv-jp'), true);
+  if (target.kanji) {
+    assert.equal(gradeVocabTypedAnswer(target, target.kanji, 'sv-jp'), true);
+  }
+  assert.equal(gradeVocabTypedAnswer(target, target.sv.split(';')[0], 'jp-sv'), true);
+  assert.equal(gradeVocabTypedAnswer(target, '   ', 'jp-sv'), false);
+  assert.equal(gradeVocabTypedAnswer(target, 'heltfelaktigtsvar', 'jp-sv'), false);
+
+  // Drill session flow + mistake tracking
+  const { drills, update, progress } = setup(courseWeeks[0]);
+  drills.vocabQuiz.start(sample, allVocab, 'jp-sv', 10);
+  const first = drills.vocabQuiz.read(sample, allVocab, 'jp-sv');
+  assert.equal(first.total, sample.length);
+  const wrongChoice = first.current!.choices.find((c) => c !== first.current!.correctChoice)!;
+  const wrongCmd = drills.vocabQuiz.submitChoice(wrongChoice);
+  assert.ok(wrongCmd && wrongCmd.type === 'mistake' && wrongCmd.mistake === true);
+  update(wrongCmd);
+  assert.equal(progress.snapshot().mistakeVocabIds?.[first.current!.item.id], true);
+
+  drills.vocabQuiz.next();
+  const second = drills.vocabQuiz.read(sample, allVocab, 'jp-sv');
+  assert.equal(second.index, 1);
+  const rightCmd = drills.vocabQuiz.submitChoice(second.current!.correctChoice);
+  assert.ok(rightCmd && rightCmd.type === 'mistake' && rightCmd.mistake === false);
+});
+
+test('Multi-chapter Kanji drill: supports all 102 kanji (Ch 6-12), custom chapters, search, shuffle and mastery', () => {
+  const { drills, progress, update } = setup(courseWeeks[0]);
+  const totalKanji = courseWeeks.reduce((sum, w) => sum + w.kanji.length, 0);
+  assert.equal(totalKanji, 102);
+
+  // Switch to all chapters 6-12
+  drills.kanji.selectScope('all');
+  const allState = drills.kanji.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.equal(allState.scope, 'all');
+  assert.equal(allState.totalPoolCount, 102);
+  assert.deepEqual(allState.selectedLessons, [6, 7, 8, 9, 10, 11, 12]);
+
+  // Search by kanji or compound reading across chapters
+  drills.kanji.setSearchQuery('病院');
+  const searchState = drills.kanji.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.ok(searchState.items.length >= 1);
+  assert.ok(searchState.items.some((k) => k.kanji === '病' || k.kanji === '院'));
+  drills.kanji.setSearchQuery('');
+
+  // Custom chapter selection: Kap 6 + Kap 12
+  drills.kanji.toggleLesson(6);
+  drills.kanji.toggleLesson(12);
+  const customState = drills.kanji.read(courseWeeks[0], progress.snapshot(), courseWeeks);
+  assert.deepEqual(customState.selectedLessons, [6, 12]);
+  assert.equal(
+    customState.totalPoolCount,
+    courseWeeks[0].kanji.length + courseWeeks[6].kanji.length,
+  );
+
+  // Mark mastered advances cleanly
+  const firstId = customState.current!.id;
+  update(drills.kanji.markAndAdvance(true));
+  assert.equal(progress.snapshot().masteredKanjiIds[firstId], true);
+});
+
+test('Kanji Quiz focus modes and typed answer grading (hiragana/katakana + okurigana normalization)', () => {
+  const allKanji = courseWeeks.flatMap((w) => w.kanji);
+  const compoundQuestions = buildKanjiQuizQuestions(allKanji, Math.random, 10, 'compound', allKanji);
+  assert.equal(compoundQuestions.length, 10);
+  assert.ok(compoundQuestions.every((q) => q.id.startsWith('kq-comp')));
+
+  const readingQuestions = buildKanjiQuizQuestions(allKanji, Math.random, 10, 'reading', allKanji);
+  assert.equal(readingQuestions.length, 10);
+  assert.ok(readingQuestions.every((q) => q.id.startsWith('kq-kun') || q.id.startsWith('kq-on')));
+
+  // Katakana ON-reading accepts hiragana typed input
+  const mockOnQ = {
+    id: 'test-on',
+    weekId: 'week-1',
+    category: 'kanji' as const,
+    prompt: 'ON?',
+    choices: ['トウ', 'セイ', 'ナン', 'ホク'],
+    answer: 'トウ',
+    acceptedAnswers: ['トウ'],
+    explanationSv: '',
+  };
+  assert.equal(gradeKanjiTypedAnswer(mockOnQ, 'とう'), true);
+  assert.equal(gradeKanjiTypedAnswer(mockOnQ, 'トウ'), true);
+  assert.equal(gradeKanjiTypedAnswer(mockOnQ, 'せい'), false);
+
+  // Okurigana dot normalization
+  const mockKunQ = {
+    ...mockOnQ,
+    id: 'test-kun',
+    answer: 'た.べる',
+    acceptedAnswers: ['た.べる'],
+  };
+  assert.equal(gradeKanjiTypedAnswer(mockKunQ, 'たべる'), true);
 });

@@ -4815,3 +4815,547 @@
   border-color: rgba(179, 54, 54, 0.25);
   background: var(--c-danger-bg);
 }
+
+
+/* ==========================================================================
+   MULTI-CHAPTER VOCAB (KAPITEL 6–12) · SCOPE, TOOLBAR & QUIZ / SKRIV-LÄGE
+   ========================================================================== */
+
+.vocab-scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+}
+
+.vocab-scope-divider {
+  color: var(--c-line);
+  margin: 0 2px;
+  user-select: none;
+}
+
+.vocab-chapter-chip {
+  min-width: 62px;
+  justify-content: center;
+}
+
+.vocab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.vocab-shuffle-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vocab-search-wrap {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.vocab-search-input {
+  width: 100%;
+  padding: 9px 34px 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: 0.92rem;
+  font-family: inherit;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.vocab-search-input:focus {
+  outline: none;
+  border-color: var(--c-indigo-mid);
+  box-shadow: 0 0 0 3px var(--c-indigo-soft);
+}
+
+.vocab-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--c-muted);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.vocab-search-clear:hover {
+  background: var(--c-surface-alt);
+  color: var(--c-ink);
+}
+
+.course-lesson-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--c-indigo-soft);
+  color: var(--c-indigo);
+}
+
+.course-additional-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--c-vermilion-soft);
+  color: var(--c-vermilion);
+}
+
+.course-flashcard-sv-front {
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  font-weight: 700;
+  color: var(--c-ink);
+  margin: 0 0 6px;
+  text-align: center;
+}
+
+.course-flashcard-jp-back {
+  font-size: clamp(1.6rem, 3.2vw, 2.2rem);
+  font-weight: 700;
+  color: var(--c-indigo);
+  margin: 0 0 4px;
+}
+
+/* --- Active Vocab Quiz & Write Mode --- */
+.vocab-quiz-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vocab-quiz-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+}
+
+.vocab-quiz-size-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vocab-quiz-score-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.9rem;
+  color: var(--c-muted);
+}
+
+.vocab-quiz-streak {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--c-vermilion-soft);
+  color: var(--c-vermilion);
+  font-weight: 700;
+}
+
+.vocab-quiz-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: var(--c-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.vocab-quiz-prompt {
+  text-align: center;
+  padding: 12px 0;
+}
+
+.vocab-quiz-prompt-label {
+  margin: 0 0 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--c-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.vocab-quiz-prompt-sv {
+  margin: 0 0 6px;
+  font-size: clamp(1.4rem, 2.8vw, 1.95rem);
+  font-weight: 700;
+  color: var(--c-ink);
+}
+
+.vocab-quiz-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.vocab-quiz-choice-btn {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1.5px solid var(--c-line);
+  background: var(--c-bg);
+  color: var(--c-ink);
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+
+.vocab-quiz-choice-btn:hover:not(:disabled) {
+  border-color: var(--c-indigo-mid);
+  background: var(--c-indigo-soft);
+  transform: translateY(-1px);
+}
+
+.vocab-quiz-choice-btn.correct {
+  border-color: var(--c-success);
+  background: var(--c-success-bg);
+  color: var(--c-success);
+}
+
+.vocab-quiz-choice-btn.wrong {
+  border-color: var(--c-danger);
+  background: var(--c-danger-bg);
+  color: var(--c-danger);
+}
+
+.vocab-quiz-choice-btn.dimmed {
+  opacity: 0.55;
+}
+
+.vocab-quiz-write-form {
+  display: flex;
+  gap: 10px;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.vocab-quiz-input {
+  flex: 1;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--c-line);
+  background: var(--c-bg);
+  color: var(--c-ink);
+  font-size: 1rem;
+  font-family: inherit;
+}
+
+.vocab-quiz-input:focus {
+  outline: none;
+  border-color: var(--c-indigo-mid);
+  box-shadow: 0 0 0 3px var(--c-indigo-soft);
+}
+
+.vocab-quiz-feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.vocab-quiz-feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.vocab-quiz-summary {
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 20px;
+  padding: 28px 24px;
+  box-shadow: var(--c-shadow);
+  text-align: center;
+}
+
+.vocab-quiz-summary h2 {
+  margin: 8px 0;
+  font-size: 1.8rem;
+}
+
+.vocab-quiz-summary-meta {
+  color: var(--c-muted);
+  margin: 0 0 18px;
+}
+
+.vocab-quiz-missed-list {
+  text-align: left;
+  background: var(--c-bg);
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 0 auto 20px;
+  max-width: 620px;
+}
+
+.vocab-quiz-missed-list h3 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+}
+
+.vocab-quiz-missed-list ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vocab-quiz-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .vocab-quiz-choices {
+    grid-template-columns: 1fr;
+  }
+
+  .vocab-quiz-write-form {
+    flex-direction: column;
+  }
+
+  .vocab-scope-divider {
+    display: none;
+  }
+}
+
+
+/* ==========================================================================
+   KANJI STUDIO (KAPITEL 6–12) · FLASHCARDS & RITPLATTA (CANVAS)
+   ========================================================================== */
+
+.kanji-flashcard-glyph {
+  font-size: clamp(4.5rem, 11vw, 6.8rem);
+  line-height: 1.05;
+  font-weight: 700;
+  color: var(--c-indigo);
+  margin: 6px 0;
+}
+
+.kanji-flashcard-glyph-back {
+  font-size: clamp(3.6rem, 9vw, 5.2rem);
+  line-height: 1.05;
+  font-weight: 700;
+  color: var(--c-indigo);
+  margin: 0 0 10px;
+  text-align: center;
+}
+
+.kanji-flashcard-readings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  font-size: 0.96rem;
+  color: var(--c-muted);
+  margin-bottom: 10px;
+}
+
+.kanji-draw-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kanji-draw-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: var(--c-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.kanji-draw-prompt {
+  text-align: center;
+}
+
+.kanji-draw-prompt h2 {
+  margin: 0 0 6px;
+  font-size: clamp(1.35rem, 2.8vw, 1.85rem);
+  color: var(--c-ink);
+}
+
+.kanji-draw-readings {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  font-size: 0.95rem;
+  color: var(--c-muted);
+}
+
+.kanji-draw-workspace {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.kanji-draw-canvas-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  border-radius: 16px;
+  border: 2px solid var(--c-line);
+  background: var(--c-bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.kanji-draw-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kanji-draw-grid::before,
+.kanji-draw-grid::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.kanji-draw-grid::before {
+  top: 50%;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed var(--c-line);
+}
+
+.kanji-draw-grid::after {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px dashed var(--c-line);
+}
+
+.kanji-draw-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(11rem, 32vw, 14.5rem);
+  line-height: 1;
+  color: var(--c-ink);
+  opacity: 0.14;
+  pointer-events: none;
+  user-select: none;
+}
+
+.kanji-draw-ghost.compare-overlay {
+  color: var(--c-vermilion);
+  opacity: 0.34;
+  z-index: 2;
+}
+
+.kanji-draw-canvas {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.kanji-draw-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kanji-draw-stroke-meter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-line);
+  font-size: 0.92rem;
+  color: var(--c-muted);
+}
+
+.kanji-draw-stroke-meter strong {
+  font-size: 1.1rem;
+  color: var(--c-indigo);
+}
+
+.kanji-draw-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kanji-draw-info-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-line);
+}
+
+.kanji-draw-memory-hint {
+  margin: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--c-indigo-soft);
+  color: var(--c-indigo);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .kanji-draw-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .kanji-draw-card {
+    padding: 18px 14px;
+  }
+}

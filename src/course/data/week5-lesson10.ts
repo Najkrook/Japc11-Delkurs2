@@ -1,8 +1,9 @@
 import { previewWeek } from './preview-week.ts';
+import { lesson10Vocab } from './lesson10-vocab.ts';
 
 // Chapter mapping: Japan Times, GENKI 3rd Edition syllabus and kanji list.
 // Swedish explanations, example sentences and questions are original study material.
-export const week5Lesson10 = previewWeek(
+const week5Lesson10Base = previewWeek(
   5,
   'Jämförelser & Vinterplaner',
   '冬休みの予定',
@@ -677,3 +678,8 @@ export const week5Lesson10 = previewWeek(
     },
   ],
 );
+
+export const week5Lesson10 = {
+  ...week5Lesson10Base,
+  vocab: lesson10Vocab,
+};
